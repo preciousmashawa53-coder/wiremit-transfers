@@ -1,0 +1,61 @@
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: wiremit
+          POSTGRES_USER: wiremit
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wiremit"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: wiremit
+      DB_USER: wiremit
+      DB_PASSWORD: ci-only-password
+      PGPASSWORD: ci-only-password
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Load schema and sample data
+        run: |
+          psql -h localhost -U wiremit -d wiremit -f db/schema.sql
+          psql -h localhost -U wiremit -d wiremit -f db/seed.sql
+
+      - name: Run tests
+        run: python -m pytest -v
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start with Docker Compose
+        run: |
+          cp .env.example .env
+          docker compose up --build -d
+          curl --fail --retry 15 --retry-delay 3 --retry-connrefused http://localhost:8000/health
+          docker compose exec -T api python -m pytest -v
+          docker compose down -v
