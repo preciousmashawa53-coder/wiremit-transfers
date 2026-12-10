@@ -1,20 +1,27 @@
 # Wiremit Transfers Service
 
 First version of the Wiremit transfers service: customers send USD to saved recipients.
-Built with Python 3.12, FastAPI, PostgreSQL 17, Docker, and a plain HTML/CSS/JavaScript web page.
+Built with Python 3.12, FastAPI, PostgreSQL 17 and Docker, with a simple web page on top.
 
 ## Where I chose to focus
 
-I completed every task at a working level and chose to focus on **web**: a simple web page that uses the API to create, view and cancel transfers.
+I completed every task at a working level and chose to focus on the **backend**: a clean, well-validated API with thorough tests.
 
-I chose web because it is where my strengths and interest are: I enjoy building what people actually see and use, and seeing the result straight away in the browser.
+- **Validation at two levels.** The API returns clear 400 messages for bad input, and the database enforces the same rules with CHECK constraints and a composite foreign key, so a transfer can only use a recipient that belongs to the same customer, even if the API has a bug.
+- **Exact money.** Amounts and fees use Decimal in Python and NUMERIC in PostgreSQL, rounded half-up to cents, and are returned as text so no cents are lost.
+- **Safe cancel.** Cancelling is a single UPDATE that also checks the status is PENDING, so two requests at the same moment cannot both succeed.
+- **Tests.** 12 tests cover the fee examples from the brief, the happy path, invalid input, not-found, the cancel rule and the web page. CI runs them on every push, directly and inside Docker Compose.
 
-- **One page, no extra tools.** `app/static/index.html` is plain HTML, CSS and JavaScript, served by the API at `/`, so it starts with the same single command and needs no separate server.
-- **Uses the real API.** The form calls `POST /transfers`, the table calls `GET /customers/{id}/transfers` with an optional status filter, the Cancel button calls `PATCH /transfers/{id}/cancel`, and the header calls `GET /health`.
-- **Clear feedback.** Every API error message (wrong recipient, amount out of range, cancelling a non-PENDING transfer) is shown to the user in red; success is shown in green.
-- **Safe display.** All values are written with `textContent`, never as raw HTML, so data from the server cannot inject code into the page.
+I chose backend because a transfers service is only trustworthy if its rules about money hold under every input, and the API and database are where those rules live.
 
-The backend underneath is complete too: validation in both the API and the database, exact Decimal money, an atomic cancel, and 12 tests that CI runs on every push.
+### Also: a simple web page
+
+I also built a small web page (`app/static/index.html`) that uses the API to create, view and cancel transfers. I like seeing the result of my work straight away, from the point of view of the person who will use it, and the page lets a reviewer check the whole flow without any extra tools.
+
+- It is plain HTML, CSS and JavaScript, served by the API at `/`, so it starts with the same single command.
+- It shows the API's own success and error messages, so the rules live in one place: the server.
+- The Send and Cancel buttons are disabled while a request runs, so a double-click cannot send money twice.
+- All values are written with `textContent`, never as raw HTML, so data from the server cannot inject code into the page.
 
 ## How to start it
 
@@ -67,12 +74,12 @@ Example:
 
 ## Not finished
 
-All five tasks are complete. The web page is intentionally simple: it has no login and no list of saved recipients to pick from.
+All five tasks are complete. The web page is a simple extra: it has no login and no list of saved recipients to pick from.
 
 ## What I would do next
 
-- Add login so each customer sees only their own transfers, and let the web page pick recipients from a list instead of typing IDs.
-- Make the page fully mobile-friendly and accessible (keyboard navigation, screen-reader labels for status changes).
+- Add authentication so customers can only see and cancel their own transfers.
+- Accept an idempotency key on POST /transfers so a repeated request cannot send money twice.
 - Add a status-history table to record who changed a transfer's status and when.
-- Accept an idempotency key on POST /transfers so a double-click cannot send money twice.
 - Use database migrations (Alembic) instead of init scripts, and a separate test database.
+- Add pagination to the list endpoint, and let the web page pick recipients from a list.
