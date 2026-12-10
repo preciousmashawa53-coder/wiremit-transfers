@@ -1,10 +1,11 @@
 from decimal import Decimal
+from pathlib import Path
 from typing import Optional
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
 from app.db import get_connection
@@ -12,6 +13,7 @@ from app.fees import calculate_fee
 
 app = FastAPI(title="Wiremit Transfers API")
 
+STATIC_DIR = Path(__file__).parent / "static"
 STATUSES = {"PENDING", "PAID", "FAILED", "CANCELLED"}
 MIN_AMOUNT = Decimal("10")
 MAX_AMOUNT = Decimal("1000")
@@ -43,6 +45,11 @@ def to_json(row):
         "status": row["status"],
         "createdAt": row["created_at"].isoformat(),
     }
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/health")

@@ -54,3 +54,8 @@ def test_cancel_pending_transfer_then_cancel_again_returns_409():
 
     second = client.patch(f"/transfers/{created['id']}/cancel")
     assert second.status_code == 409
+
+def test_home_page_is_served():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "Wiremit Transfers" in response.text

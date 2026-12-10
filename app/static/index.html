@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wiremit Transfers</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f4f6fa; color: #1c2333; margin: 0; }
+    header { background: #0b3d91; color: white; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; }
+    main { max-width: 900px; margin: 24px auto; padding: 0 16px; display: grid; gap: 24px; }
+    section { background: white; border-radius: 10px; padding: 20px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); }
+    h2 { margin-top: 0; }
+    label { display: block; margin: 10px 0 4px; font-weight: 600; }
+    input, select, button { font: inherit; padding: 8px 10px; border-radius: 6px; border: 1px solid #c5cbd6; }
+    button { background: #0b3d91; color: white; border: none; cursor: pointer; margin-top: 12px; }
+    button.cancel { background: #c62828; margin: 0; padding: 4px 10px; }
+    .message { margin-top: 12px; padding: 10px; border-radius: 6px; display: none; }
+    .ok { background: #e6f4ea; color: #1e6b34; display: block; }
+    .error { background: #fdecea; color: #a12622; display: block; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e7ee; }
+    .hint { color: #5b6475; font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Wiremit Transfers</strong>
+    <span id="health">Checking…</span>
+  </header>
+
+  <main>
+    <section>
+      <h2>Send money</h2>
+      <p class="hint">Sample data: customer 1 (Tendai) has recipients 1 and 2; customer 2 (Chipo) has recipient 3; customer 3 (Kuda) has recipient 4.</p>
+      <form id="create-form">
+        <label for="customerId">Customer ID</label>
+        <input id="customerId" type="number" min="1" value="1" required>
+        <label for="recipientId">Recipient ID</label>
+        <input id="recipientId" type="number" min="1" value="1" required>
+        <label for="amount">Amount (USD, 10 to 1,000)</label>
+        <input id="amount" type="text" value="100.00" required>
+        <br>
+        <button type="submit">Send transfer</button>
+      </form>
+      <div id="create-message" class="message"></div>
+    </section>
+
+    <section>
+      <h2>Transfers</h2>
+      <label for="listCustomerId">Customer ID</label>
+      <input id="listCustomerId" type="number" min="1" value="1">
+      <select id="statusFilter">
+        <option value="">All statuses</option>
+        <option>PENDING</option>
+        <option>PAID</option>
+        <option>FAILED</option>
+        <option>CANCELLED</option>
+      </select>
+      <button id="load-button" type="button">Show transfers</button>
+      <div id="list-message" class="message"></div>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Recipient</th><th>Amount</th><th>Fee</th><th>Total</th><th>Status</th><th>Created</th><th></th></tr>
+        </thead>
+        <tbody id="transfer-rows"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    function showMessage(id, text, isError) {
+      const box = document.getElementById(id);
+      box.textContent = text;
+      box.className = "message " + (isError ? "error" : "ok");
+    }
+
+    function errorText(body) {
+      if (Array.isArray(body.detail)) return body.detail.join("; ");
+      return body.detail || "Something went wrong";
+    }
+
+    async function checkHealth() {
+      const label = document.getElementById("health");
+      try {
+        const response = await fetch("/health");
+        label.textContent = response.ok ? "● Service OK" : "● Database down";
+      } catch {
+        label.textContent = "● Service unreachable";
+      }
+    }
+
+    async function loadTransfers() {
+      const customerId = document.getElementById("listCustomerId").value;
+      const status = document.getElementById("statusFilter").value;
+      let url = `/customers/${customerId}/transfers`;
+      if (status) url += `?status=${status}`;
+
+      const response = await fetch(url);
+      const body = await response.json();
+      const rows = document.getElementById("transfer-rows");
+      rows.innerHTML = "";
+
+      if (!response.ok) {
+        showMessage("list-message", errorText(body), true);
+        return;
+      }
+      showMessage("list-message", `${body.length} transfer(s)`, false);
+
+      for (const transfer of body) {
+        const row = document.createElement("tr");
+        const values = [
+          transfer.id, transfer.recipientId, transfer.amount, transfer.fee,
+          transfer.total, transfer.status, new Date(transfer.createdAt).toLocaleString(),
+        ];
+        for (const value of values) {
+          const cell = document.createElement("td");
+          cell.textContent = value;
+          row.appendChild(cell);
+        }
+        const actionCell = document.createElement("td");
+        if (transfer.status === "PENDING") {
+          const button = document.createElement("button");
+          button.textContent = "Cancel";
+          button.className = "cancel";
+          button.addEventListener("click", () => cancelTransfer(transfer.id));
+          actionCell.appendChild(button);
+        }
+        row.appendChild(actionCell);
+        rows.appendChild(row);
+      }
+    }
+
+    async function cancelTransfer(id) {
+      const response = await fetch(`/transfers/${id}/cancel`, { method: "PATCH" });
+      const body = await response.json();
+      await loadTransfers();
+      if (response.ok) {
+        showMessage("list-message", `Transfer ${id} cancelled`, false);
+      } else {
+        showMessage("list-message", errorText(body), true);
+      }
+    }
+
+    document.getElementById("create-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const payload = {
+        customerId: Number(document.getElementById("customerId").value),
+        recipientId: Number(document.getElementById("recipientId").value),
+        amount: document.getElementById("amount").value,
+      };
+      const response = await fetch("/transfers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = await response.json();
+      if (response.ok) {
+        showMessage("create-message",
+          `Transfer ${body.id} created: amount ${body.amount}, fee ${body.fee}, total ${body.total} (${body.status})`, false);
+        document.getElementById("listCustomerId").value = payload.customerId;
+        loadTransfers();
+      } else {
+        showMessage("create-message", errorText(body), true);
+      }
+    });
+
+    document.getElementById("load-button").addEventListener("click", loadTransfers);
+
+    checkHealth();
+    loadTransfers();
+  </script>
+</body>
+</html>
