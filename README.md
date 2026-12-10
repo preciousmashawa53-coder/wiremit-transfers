@@ -57,5 +57,4 @@ Example:
 - Add a status-history table to record who changed a transfer's status and when.
 - Accept an idempotency key on POST /transfers so a double-click cannot send money twice.
 - Use database migrations (Alembic) instead of init scripts, and a separate test database.
-- Add pagination to the list endpoint and a database connection pool.# wiremit-transfers
-Transfers service – Wiremit Graduate Trainee practical
+- Add pagination to the list endpoint and a database connection pool.
