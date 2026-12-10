@@ -5,27 +5,49 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wiremit Transfers</title>
   <style>
+    * { box-sizing: border-box; }
     body { font-family: system-ui, sans-serif; background: #f4f6fa; color: #1c2333; margin: 0; }
-    header { background: #0b3d91; color: white; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; }
-    main { max-width: 900px; margin: 24px auto; padding: 0 16px; display: grid; gap: 24px; }
+    header { background: #0b3d91; color: white; padding: 16px 24px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #b0b8c6; margin-right: 6px; }
+    .dot.up { background: #4caf50; }
+    .dot.down { background: #e53935; }
+    main { max-width: 960px; margin: 24px auto; padding: 0 16px; display: grid; gap: 24px; }
     section { background: white; border-radius: 10px; padding: 20px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); }
     h2 { margin-top: 0; }
     label { display: block; margin: 10px 0 4px; font-weight: 600; }
     input, select, button { font: inherit; padding: 8px 10px; border-radius: 6px; border: 1px solid #c5cbd6; }
+    input:focus, select:focus, button:focus-visible { outline: 3px solid #8fb3ff; outline-offset: 1px; }
     button { background: #0b3d91; color: white; border: none; cursor: pointer; margin-top: 12px; }
+    button:disabled { background: #7d8db0; cursor: wait; }
     button.cancel { background: #c62828; margin: 0; padding: 4px 10px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+    .filters > div { flex: 1 1 160px; }
+    .filters input, .filters select { width: 100%; }
+    .filters button { margin-top: 0; }
     .message { margin-top: 12px; padding: 10px; border-radius: 6px; display: none; }
     .ok { background: #e6f4ea; color: #1e6b34; display: block; }
     .error { background: #fdecea; color: #a12622; display: block; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e7ee; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; min-width: 640px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e7ee; white-space: nowrap; }
+    .badge { padding: 2px 10px; border-radius: 999px; font-size: 0.85em; font-weight: 600; }
+    .badge.PENDING { background: #fff4e0; color: #8a5a00; }
+    .badge.PAID { background: #e6f4ea; color: #1e6b34; }
+    .badge.FAILED { background: #fdecea; color: #a12622; }
+    .badge.CANCELLED { background: #eceff3; color: #4a5263; }
     .hint { color: #5b6475; font-size: 0.9em; }
+    @media (max-width: 600px) {
+      header { padding: 12px 16px; }
+      section { padding: 16px; }
+      #create-form input, #create-form button { width: 100%; }
+      .filters button { width: 100%; }
+    }
   </style>
 </head>
 <body>
   <header>
     <strong>Wiremit Transfers</strong>
-    <span id="health">Checking…</span>
+    <span role="status"><span id="health-dot" class="dot"></span><span id="health-text">Checking…</span></span>
   </header>
 
   <main>
@@ -38,32 +60,41 @@
         <label for="recipientId">Recipient ID</label>
         <input id="recipientId" type="number" min="1" value="1" required>
         <label for="amount">Amount (USD, 10 to 1,000)</label>
-        <input id="amount" type="text" value="100.00" required>
+        <input id="amount" type="text" inputmode="decimal" value="100.00" required>
         <br>
-        <button type="submit">Send transfer</button>
+        <button id="send-button" type="submit">Send transfer</button>
       </form>
-      <div id="create-message" class="message"></div>
+      <div id="create-message" class="message" role="status" aria-live="polite"></div>
     </section>
 
     <section>
       <h2>Transfers</h2>
-      <label for="listCustomerId">Customer ID</label>
-      <input id="listCustomerId" type="number" min="1" value="1">
-      <select id="statusFilter">
-        <option value="">All statuses</option>
-        <option>PENDING</option>
-        <option>PAID</option>
-        <option>FAILED</option>
-        <option>CANCELLED</option>
-      </select>
-      <button id="load-button" type="button">Show transfers</button>
-      <div id="list-message" class="message"></div>
-      <table>
-        <thead>
-          <tr><th>ID</th><th>Recipient</th><th>Amount</th><th>Fee</th><th>Total</th><th>Status</th><th>Created</th><th></th></tr>
-        </thead>
-        <tbody id="transfer-rows"></tbody>
-      </table>
+      <div class="filters">
+        <div>
+          <label for="listCustomerId">Customer ID</label>
+          <input id="listCustomerId" type="number" min="1" value="1">
+        </div>
+        <div>
+          <label for="statusFilter">Status</label>
+          <select id="statusFilter">
+            <option value="">All statuses</option>
+            <option>PENDING</option>
+            <option>PAID</option>
+            <option>FAILED</option>
+            <option>CANCELLED</option>
+          </select>
+        </div>
+        <button id="load-button" type="button">Show transfers</button>
+      </div>
+      <div id="list-message" class="message" role="status" aria-live="polite"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Recipient</th><th>Amount</th><th>Fee</th><th>Total</th><th>Status</th><th>Created</th><th><span class="hint">Action</span></th></tr>
+          </thead>
+          <tbody id="transfer-rows"></tbody>
+        </table>
+      </div>
     </section>
   </main>
 
@@ -75,17 +106,31 @@
     }
 
     function errorText(body) {
-      if (Array.isArray(body.detail)) return body.detail.join("; ");
-      return body.detail || "Something went wrong";
+      if (body && Array.isArray(body.detail)) return body.detail.join("; ");
+      return (body && body.detail) || "Something went wrong";
+    }
+
+    function usd(value) {
+      return `USD ${value}`;
+    }
+
+    function addCell(row, value) {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.appendChild(cell);
+      return cell;
     }
 
     async function checkHealth() {
-      const label = document.getElementById("health");
+      const dot = document.getElementById("health-dot");
+      const text = document.getElementById("health-text");
       try {
         const response = await fetch("/health");
-        label.textContent = response.ok ? "● Service OK" : "● Database down";
+        dot.className = response.ok ? "dot up" : "dot down";
+        text.textContent = response.ok ? "Service OK" : "Database down";
       } catch {
-        label.textContent = "● Service unreachable";
+        dot.className = "dot down";
+        text.textContent = "Service unreachable";
       }
     }
 
@@ -95,9 +140,18 @@
       let url = `/customers/${customerId}/transfers`;
       if (status) url += `?status=${status}`;
 
-      const response = await fetch(url);
-      const body = await response.json();
+
       const rows = document.getElementById("transfer-rows");
+      let response;
+      let body;
+      try {
+        response = await fetch(url);
+        body = await response.json();
+      } catch {
+        showMessage("list-message", "Could not reach the service", true);
+        return;
+      }
+
       rows.innerHTML = "";
 
       if (!response.ok) {
@@ -108,59 +162,84 @@
 
       for (const transfer of body) {
         const row = document.createElement("tr");
-        const values = [
-          transfer.id, transfer.recipientId, transfer.amount, transfer.fee,
-          transfer.total, transfer.status, new Date(transfer.createdAt).toLocaleString(),
-        ];
-        for (const value of values) {
-          const cell = document.createElement("td");
-          cell.textContent = value;
-          row.appendChild(cell);
-        }
-        const actionCell = document.createElement("td");
+        addCell(row, transfer.id);
+        addCell(row, transfer.recipientId);
+        addCell(row, usd(transfer.amount));
+        addCell(row, usd(transfer.fee));
+        addCell(row, usd(transfer.total));
+
+        const statusCell = addCell(row, "");
+        const badge = document.createElement("span");
+        badge.className = "badge " + transfer.status;
+        badge.textContent = transfer.status;
+        statusCell.appendChild(badge);
+
+        addCell(row, new Date(transfer.createdAt).toLocaleString());
+
+        const actionCell = addCell(row, "");
         if (transfer.status === "PENDING") {
           const button = document.createElement("button");
           button.textContent = "Cancel";
           button.className = "cancel";
-          button.addEventListener("click", () => cancelTransfer(transfer.id));
+          button.setAttribute("aria-label", `Cancel transfer ${transfer.id}`);
+          button.addEventListener("click", () => cancelTransfer(transfer.id, button));
           actionCell.appendChild(button);
         }
-        row.appendChild(actionCell);
+        
         rows.appendChild(row);
       }
     }
 
-    async function cancelTransfer(id) {
-      const response = await fetch(`/transfers/${id}/cancel`, { method: "PATCH" });
-      const body = await response.json();
-      await loadTransfers();
-      if (response.ok) {
-        showMessage("list-message", `Transfer ${id} cancelled`, false);
-      } else {
-        showMessage("list-message", errorText(body), true);
+    async function cancelTransfer(id, button) {
+      button.disabled = true;
+      button.textContent = "Cancelling…";
+      try {
+        const response = await fetch(`/transfers/${id}/cancel`, { method: "PATCH" });
+        const body = await response.json();
+        await loadTransfers();
+        if (response.ok) {
+          showMessage("list-message", `Transfer ${id} cancelled`, false);
+        } else {
+          showMessage("list-message", errorText(body), true);
+        }
+      } catch {
+        showMessage("list-message", "Could not reach the service", true);
+        button.disabled = false;
+        button.textContent = "Cancel";
       }
     }
 
     document.getElementById("create-form").addEventListener("submit", async (event) => {
       event.preventDefault();
+      const sendButton = document.getElementById("send-button");
       const payload = {
         customerId: Number(document.getElementById("customerId").value),
         recipientId: Number(document.getElementById("recipientId").value),
-        amount: document.getElementById("amount").value,
+        amount: document.getElementById("amount").value.trim(),
       };
-      const response = await fetch("/transfers", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const body = await response.json();
-      if (response.ok) {
-        showMessage("create-message",
-          `Transfer ${body.id} created: amount ${body.amount}, fee ${body.fee}, total ${body.total} (${body.status})`, false);
-        document.getElementById("listCustomerId").value = payload.customerId;
-        loadTransfers();
-      } else {
-        showMessage("create-message", errorText(body), true);
+
+      sendButton.disabled = true;
+      sendButton.textContent = "Sending…";
+      try {
+        const response = await fetch("/transfers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const body = await response.json();
+        if (response.ok) {
+          showMessage("create-message",
+            `Transfer ${body.id} created: amount ${usd(body.amount)}, fee ${usd(body.fee)}, total ${usd(body.total)} (${body.status})`, false);
+          document.getElementById("listCustomerId").value = payload.customerId;
+          loadTransfers();
+        } else {
+          showMessage("create-message", errorText(body), true);
+        }
+      } catch {
+        showMessage("create-message", "Could not reach the service", true);
+      } finally {
+        sendButton.disabled = false;
+        sendButton.textContent = "Send transfer";
       }
     });
 
